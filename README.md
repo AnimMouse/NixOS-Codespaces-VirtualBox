@@ -714,12 +714,17 @@ Then boot, and on the VM:
 D=/dev/disk/by-path/pci-0000:00:1f.2-ata-2    # SATA port 1, as the config names it
 lsblk "$D"            # the disk shows the new size; one partition, still the old size
 
-sudo nix run nixpkgs/nixos-26.05#gptfdisk -- sgdisk -e "$D"            # move GPT's backup header to the new end
+sudo nix shell nixpkgs/nixos-26.05#gptfdisk -c sgdisk -e "$D"         # move GPT's backup header to the new end
 sudo nix shell nixpkgs/nixos-26.05#cloud-utils -c growpart "$D" 1      # grow partition 1 into the free space
 sudo resize2fs /dev/disk/by-label/persist                               # grow ext4 to fill it, mounted
 
 df -h /persist
 ```
+
+`nix shell … -c <command>`, not `nix run`: `nix run` starts a package's main
+program and hands it everything after `--`, and `gptfdisk` declares none, so
+it looks for `bin/gptfdisk` — which does not exist — and fails without running
+`sgdisk` at all.
 
 Check `lsblk` first: this assumes the single partition disko creates, numbered
 1. By `by-path`, never `/dev/sdX`, for the reason in
