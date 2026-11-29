@@ -219,6 +219,14 @@ If you touch any of these, you can now test them properly rather than by proxy.
 
 ### Pending a real run
 
+- **IPv6 in containers** (2026-11-30, `modules/docker.nix`): the default
+  bridge gets a ULA /64, NATed to the VM's address. Not yet applied. The one
+  risk: Docker turns on IPv6 forwarding, and a host that forwards may stop
+  taking router advertisements — dhcpcd handles them here — and lose its own
+  IPv6 default route when the current one expires. Apply with `nixos-rebuild
+  test`, check the VM keeps `ip -6 route show default` and `curl -6` works
+  after some minutes, then `rebuild`. A reboot undoes a `test`.
+
 - **Forwarded ports on their own hostnames** — what is left: a dev server's
   hot reload (HMR websocket) connecting on an app hostname, and a link to an
   *editor* from another page still getting `403`.

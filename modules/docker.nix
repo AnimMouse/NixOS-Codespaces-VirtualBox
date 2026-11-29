@@ -9,7 +9,25 @@
     # its source to exist before systemd mounts it, which is the same first-boot
     # ordering trap that /home/dev sidesteps by being a symlink. dockerd creates
     # data-root itself, long after /persist is up, so there is nothing to order.
-    daemon.settings.data-root = "/persist/docker";
+    daemon.settings = {
+      data-root = "/persist/docker";
+
+      # IPv6 for containers on the default bridge, which is where every
+      # codespace runs (the devcontainer CLI passes no --network). The VM has
+      # IPv6 from VirtualBox's NAT (7.1.6 onward, by default); Docker's bridge
+      # is IPv4-only unless told otherwise, so containers had none.
+      #
+      # A private ULA /64, translated to the VM's own address on the way out —
+      # Docker does that itself for IPv6 as for IPv4 (ip6tables, on by default
+      # since 27). A ULA rather than a slice of a global prefix because NAT
+      # gives the VM one address, not a prefix to delegate. The 40-bit ID is
+      # random, per RFC 4193; nothing outside the VM ever sees it.
+      #
+      # Compose-based devcontainers make their own networks, which stay
+      # IPv4-only unless the compose file sets enable_ipv6.
+      ipv6 = true;
+      fixed-cidr-v6 = "fd38:ba4b:d276:1::/64";
+    };
 
     autoPrune = {
       enable = true;
