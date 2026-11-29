@@ -1,6 +1,8 @@
-# Lock updates for the flake. Dependabot bumps flake.lock only — it never edits
-# flake.nix — so nixpkgs stays on nixos-26.05 and home-manager on
-# release-26.05; the move to the next release stays a hand edit (HANDOFF.md).
+# Lock updates for the flake: newer commits on each input's current branch.
+# Not release upgrades — GitHub's docs say Dependabot never edits flake.nix,
+# but its first PR (#1, closed) moved nixpkgs to nixos-26.11 there, leaving
+# home-manager on release-26.05. The `ignore` rules below are meant to stop
+# that; the next release stays a deliberate hand edit (HANDOFF.md).
 # Nothing here is tested by CI: merge, then on the VM `rebuild --pull`, with
 # generations to roll back to. Nix is unsupported for private repositories.
 version: 2
@@ -12,6 +14,16 @@ updates:
       day: sunday
       time: '11:07'
       # timezone: <your zone> # otherwise 11:07 is UTC
+    # Release branches are the "versions" Dependabot moves between. How it
+    # compares them for Nix is undocumented, so check the next PR: it should
+    # bump nixpkgs and home-manager within 26.05 and touch nothing in
+    # flake.nix. If nixpkgs stops being bumped at all, these match too much;
+    # if flake.nix still changes, they match too little.
+    ignore:
+      - dependency-name: nixpkgs
+        versions: ['nixos-*']
+      - dependency-name: home-manager
+        versions: ['release-*']
     groups:
       # One PR for every input: a lock update is one change to build, apply
       # and roll back, not three.

@@ -78,8 +78,12 @@ row where something was learnt the hard way.
   `nix flake update`, fix what evaluation reports, `vm build`, rebuild, reboot.
   Leave both `stateVersion`s at `"26.05"`. Update CLAUDE.md §3 after.
 - **Lock updates within 26.05**: Dependabot (`.github/dependabot.yaml`) opens
-  one PR a week bumping every flake input on its branch — `flake.lock` only,
-  so never onto 26.11. No CI tests it: merge, then on the VM `rebuild --pull`,
+  one PR a week bumping every flake input on its branch. Despite GitHub's
+  docs, its first PR (#1, closed unmerged) also moved nixpkgs to `nixos-26.11`
+  in `flake.nix`, leaving home-manager on 26.05; `ignore` rules now target the
+  release refs. **Check the next PR**: `flake.nix` untouched, and nixpkgs
+  still bumped within 26.05 — if not, the rules match too little or too much,
+  and the fallback is dropping the Nix entry for a monthly hand update. No CI tests it: merge, then on the VM `rebuild --pull`,
   `vm build` for what changed (or before merging, `nix flake update` by hand
   in the codespace), and reboot when the kernel moved.
 - **Phase 4 of the build order**: the OVA in CI, untouched.
