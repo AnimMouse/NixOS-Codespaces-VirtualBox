@@ -46,6 +46,7 @@ row where something was learnt the hard way.
 | Secrets in one directory | launcher, `modules/vm-control.nix` | `/persist/codespace/secrets/all` for every codespace, `secrets/<name>` per codespace, `0700`, denied to vm-control as one path. Per-codespace files used to sit in each state directory, readable through the socket. Secrets at an old path stop `up` with the `mv` to run. `config`, `secrets`, `all`, `code-server` reserved as codespace names |
 | umask 022 in codespaces | launcher | `docker exec` gave every process umask `0000`, so files were `0666` and directories `0777` — the flake checkout included, and `/etc/gitconfig`. Set in `/etc/profile.d/codespace.sh`, the editor's start and the launcher's root writes; the system gitconfig `chmod 0644` on every `up` (CLAUDE.md §8) |
 | `/persist/secrets` dropped | `modules/persist.nix` | a spare root-only directory from phase 1 that nothing used |
+| IPv6 in containers | `modules/docker.nix` | a ULA /64 on Docker's default bridge, NATed to the VM's IPv6 (VirtualBox 7.1.6+ NAT gives the VM IPv6 by default). Compose networks stay IPv4-only unless their file enables IPv6 |
 | Forwarded ports on their own hostnames | launcher, `modules/{code-server,editor-proxy}.nix`, `scripts/editor-tls` | `https://<port>.app.localhost:<editor port>/` via code-server's `--proxy-domain`, as Codespaces' `<name>-<port>.app.github.dev`: apps get their own root and their own origin. `*.app.localhost` on nginx's certificate, reissued automatically; app hostnames admit user-clicked navigations. CLAUDE.md §3 amended |
 | The VM on the app | `home/dev.nix`, `scripts/github-token-service` | the VM's git over https and `gh` on the account-wide token from the broker; the key only signs |
 | Codespaces parity for tokens | launcher, `scripts/github-token-service`, `scripts/git-credential-codespace` | other repositories from `customizations.codespaces.repositories`, approved at `up`; one token per permission set; read-only where you cannot push; revoked on `rm`/`rebuild`/`gc`; `app` the default |
@@ -217,15 +218,24 @@ If you touch any of these, you can now test them properly rather than by proxy.
   certificate once per hostname; `security.default_personal_cert` =
   `Select Automatically` in the editor profile stops the prompts.
 
+- **IPv6 in containers** (2026-11-30, `modules/docker.nix`): the default
+  bridge has a ULA /64, `fd38:ba4b:d276:1::/64`, which Docker NATs to the VM.
+  Applied with `nixos-rebuild test` first, then `rebuild`. In the dev-vm
+  codespace: an address from that range, a default route via `…:1::1`, and
+  `curl -6` out, seen from outside as the VM's global address; IPv4 unchanged.
+  The risk checked: with `net.ipv6.conf.all.forwarding = 1` (Docker sets it),
+  the VM still takes router advertisements — its `proto ra` default route's
+  lifetime went from 1472 s to 1645 s, i.e. renewed. glibc still puts IPv4
+  first for hosts with both (RFC 6724 rule 5: a ULA source does not match a
+  global destination's label); curl's Happy Eyeballs tries IPv6 first anyway.
+  The Docker restart stops every running codespace; `codespace up` brings
+  each back with an IPv6 address.
+  Nothing is reachable from outside: the VM itself has a ULA from VirtualBox's
+  NAT on `enp0s3` (the internet sees the Windows host's address), the NixOS
+  firewall applies to IPv6 too, and containers publish no ports.
+
 ### Pending a real run
 
-- **IPv6 in containers** (2026-11-30, `modules/docker.nix`): the default
-  bridge gets a ULA /64, NATed to the VM's address. Not yet applied. The one
-  risk: Docker turns on IPv6 forwarding, and a host that forwards may stop
-  taking router advertisements — dhcpcd handles them here — and lose its own
-  IPv6 default route when the current one expires. Apply with `nixos-rebuild
-  test`, check the VM keeps `ip -6 route show default` and `curl -6` works
-  after some minutes, then `rebuild`. A reboot undoes a `test`.
 
 - **Forwarded ports on their own hostnames** — what is left: a dev server's
   hot reload (HMR websocket) connecting on an app hostname, and a link to an
