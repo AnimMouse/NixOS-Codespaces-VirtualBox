@@ -1,0 +1,19 @@
+# Lock updates for the flake. Dependabot bumps flake.lock only — it never edits
+# flake.nix — so nixpkgs stays on nixos-26.05 and home-manager on
+# release-26.05; the move to the next release stays a hand edit (HANDOFF.md).
+# Nothing here is tested by CI: merge, then on the VM `rebuild --pull`, with
+# generations to roll back to. Nix is unsupported for private repositories.
+version: 2
+updates:
+  - package-ecosystem: nix
+    directory: /
+    schedule:
+      interval: weekly        # or monthly, to match HANDOFF's lock-update cadence
+      day: sunday
+      time: '11:07'
+      # timezone: <your zone> # otherwise 11:07 is UTC
+    groups:
+      # One PR for every input: a lock update is one change to build, apply
+      # and roll back, not three.
+      flake-inputs:
+        patterns: ['*']
