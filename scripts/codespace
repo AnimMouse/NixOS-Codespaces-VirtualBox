@@ -1721,16 +1721,30 @@ cmd_list() {
   done
   if [ "$size" = 1 ]; then list_sizes; return; fi
 
-  local dir name port cid status idle
-  printf '%-22s %-6s %-8s %-6s %s\n' NAME PORT STATE IDLE URL
+  local dir name port cid status idle w
+  w=$(name_width)
+  printf '%-*s %-6s %-8s %-6s %s\n' "$w" NAME PORT STATE IDLE URL
   for dir in "$STATE"/*/; do
     [ -d "$dir" ] || continue
     name=$(basename "$dir")
     [ -f "$dir/port" ] || continue
     port=$(cat "$dir/port")
     read -r status idle <<<"$(codespace_state "$name")"
-    printf '%-22s %-6s %-8s %-6s %s\n' "$name" "$port" "$status" "$idle" "https://localhost:$port/"
+    printf '%-*s %-6s %-8s %-6s %s\n' "$w" "$name" "$port" "$status" "$idle" "https://localhost:$port/"
   done
+}
+
+# The NAME column's width: the longest codespace name, or the header's own.
+# Counted over the same entries the tables print — state directories with a
+# port file — so a stray directory cannot widen it.
+name_width() {
+  local dir name w=4
+  for dir in "$STATE"/*/; do
+    [ -f "$dir/port" ] || continue
+    name=$(basename "$dir")
+    [ "${#name}" -gt "$w" ] && w=${#name}
+  done
+  echo "$w"
 }
 
 # IDLE is what the retention sweep is counting, so it is only meaningful for the
@@ -1795,8 +1809,9 @@ list_sizes() {
           | select(. != null and .RefCount == 1 and .Size >= 0) | .Size] | add // 0)
       ] | @tsv')
 
-  local dir name status idle rw img vols repo total ws part n a b c
-  printf '%-22s %-8s %9s %9s %9s %9s %9s\n' NAME STATE CONTAINER IMAGE VOLUMES REPO TOTAL
+  local dir name status idle rw img vols repo total ws part n a b c w
+  w=$(name_width)
+  printf '%-*s %-8s %9s %9s %9s %9s %9s\n' "$w" NAME STATE CONTAINER IMAGE VOLUMES REPO TOTAL
   for dir in "$STATE"/*/; do
     [ -d "$dir" ] || continue
     name=$(basename "$dir")
@@ -1815,7 +1830,7 @@ list_sizes() {
       case "$part" in ''|*[!0-9]*) ;; *) total=$((total + part)) ;; esac
     done
     case "$img" in shared|"?") ;; *) img=$(human "$img") ;; esac
-    printf '%-22s %-8s %9s %9s %9s %9s %9s\n' "$name" "$status" \
+    printf '%-*s %-8s %9s %9s %9s %9s %9s\n' "$w" "$name" "$status" \
       "$(human "$rw")" "$img" "$(human "$vols")" "$(human "$repo")" "$(human "$total")"
   done
 
