@@ -76,16 +76,16 @@ row where something was learnt the hard way.
 - **NixOS 26.11.** 26.05 stops getting fixes around the end of December.
   Once 26.11 has had a week or two: change both release names in `flake.nix`,
   `nix flake update`, fix what evaluation reports, `vm build`, rebuild, reboot.
-  Leave both `stateVersion`s at `"26.05"`. Update CLAUDE.md §3 after.
-- **Lock updates within 26.05**: Dependabot (`.github/dependabot.yaml`) opens
-  one PR a week bumping every flake input on its branch. Despite GitHub's
-  docs, its first PR (#1, closed unmerged) also moved nixpkgs to `nixos-26.11`
-  in `flake.nix`, leaving home-manager on 26.05; `ignore` rules now target the
-  release refs. **Check the next PR**: `flake.nix` untouched, and nixpkgs
-  still bumped within 26.05 — if not, the rules match too little or too much,
-  and the fallback is dropping the Nix entry for a monthly hand update. No CI tests it: merge, then on the VM `rebuild --pull`,
-  `vm build` for what changed (or before merging, `nix flake update` by hand
-  in the codespace), and reboot when the kernel moved.
+  Leave both `stateVersion`s at `"26.05"`. Update CLAUDE.md §3 after, and
+  un-pause Dependabot (drop `open-pull-requests-limit: 0`). The Docker
+  restart stops every running codespace.
+- **Lock updates within 26.05**, by hand for now, roughly monthly: `nix flake
+  update`, build, `vm build` for the diff, `rebuild`, and reboot when the
+  kernel moved. Dependabot (`.github/dependabot.yaml`) is configured but
+  **paused** (`open-pull-requests-limit: 0`): it treats `nixos-26.05` as a
+  version and its first PR (#1, closed) moved nixpkgs to 26.11 alone, and the
+  nix ecosystem rejects an `ignore` on branch names. Remove the limit as part
+  of the 26.11 upgrade below; close any later PR that touches `flake.nix`.
 - **Phase 4 of the build order**: the OVA in CI, untouched.
 - **No CI gate, by choice.** Considered and postponed: the build already runs
   shellcheck, flake8 and gixy, and what has actually broken is VM runtime
