@@ -1025,8 +1025,9 @@ cmd_up() {
   # user.signingkey is the *public* half, naming which key the VM uses.
   #
   # Then git over https, asking the broker for its password:
-  #  - credential helper for https://github.com only, reset first so nothing
-  #    configured before it is consulted;
+  #  - credential helper for https://github.com, reset first so nothing
+  #    configured before it is consulted — and for https://gitlab.com, where
+  #    the same client answers with GITLAB_TOKEN from the codespace's secrets;
   #  - SSH remote URLs rewritten to https: a checkout is shared with the VM, so
   #    one cloned as git@github.com:… has that URL here too, where no SSH key
   #    exists. The VM and the checkout's own .git/config are untouched;
@@ -1056,6 +1057,8 @@ cmd_up() {
       git config --system --replace-all credential.https://github.com.helper "" || exit 1
       git config --system --add credential.https://github.com.helper "$a/git-credential-codespace" || exit 1
       git config --system credential.https://github.com.useHttpPath true || exit 1
+      git config --system --replace-all credential.https://gitlab.com.helper "" || exit 1
+      git config --system --add credential.https://gitlab.com.helper "$a/git-credential-codespace" || exit 1
       git config --system --replace-all url.https://github.com/.insteadOf git@github.com: || exit 1
       git config --system --add url.https://github.com/.insteadOf ssh://git@github.com/ || exit 1
       [ -L /usr/local/bin/gh ] && rm -f /usr/local/bin/gh

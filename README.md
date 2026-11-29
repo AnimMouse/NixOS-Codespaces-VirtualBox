@@ -833,6 +833,24 @@ refuses secrets named `GITHUB_*` outright. Commits are still signed on the VM;
 only what pushes them changes. Unlike the app's tokens, the PAT sits in the
 container in plain text, as it would in Codespaces.
 
+**GitLab.** The same helper answers for `https://gitlab.com` with
+`GITLAB_TOKEN`, a GitLab PAT (`read_repository`, and `write_repository` to
+push), put in the codespace's secrets like `GH_TOKEN`:
+
+```bash
+printf 'GITLAB_TOKEN=glpat-…\n' >> /persist/codespace/secrets/<name>
+codespace up <name>
+```
+
+Then plain `git clone https://gitlab.com/<group>/<repo>.git` works inside the
+codespace — for instance into an empty workspace from `codespace new` — with
+the token in no URL and no `.git/config`. Without it, git prompts as usual.
+gitlab.com only: no broker and no scoping, just your PAT, in the codespaces
+whose secrets hold it. `codespace up https://gitlab.com/…` on the VM clones
+with the VM's git, which has no GitLab token, so only public repositories work
+that way. Real Codespaces has nothing like this; there, the same needs a
+helper in your dotfiles.
+
 A dotfiles repository given as a URL must then be public, since nothing in
 the container can authenticate the clone; `DOTFILES_REPOSITORY=/persist/dotfiles`
 needs no credential at all.

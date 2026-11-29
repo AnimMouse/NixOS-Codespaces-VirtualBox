@@ -47,6 +47,7 @@ row where something was learnt the hard way.
 | umask 022 in codespaces | launcher | `docker exec` gave every process umask `0000`, so files were `0666` and directories `0777` — the flake checkout included, and `/etc/gitconfig`. Set in `/etc/profile.d/codespace.sh`, the editor's start and the launcher's root writes; the system gitconfig `chmod 0644` on every `up` (CLAUDE.md §8) |
 | `/persist/secrets` dropped | `modules/persist.nix` | a spare root-only directory from phase 1 that nothing used |
 | IPv6 in containers | `modules/docker.nix` | a ULA /64 on Docker's default bridge, NATed to the VM's IPv6 (VirtualBox 7.1.6+ NAT gives the VM IPv6 by default). Compose networks stay IPv4-only unless their file enables IPv6 |
+| GitLab over https | `scripts/git-credential-codespace`, launcher | the codespace's credential helper also answers for `https://gitlab.com`, with `GITLAB_TOKEN` from its secrets; nothing without it. gitlab.com only — no self-hosted host yet |
 | Forwarded ports on their own hostnames | launcher, `modules/{code-server,editor-proxy}.nix`, `scripts/editor-tls` | `https://<port>.app.localhost:<editor port>/` via code-server's `--proxy-domain`, as Codespaces' `<name>-<port>.app.github.dev`: apps get their own root and their own origin. `*.app.localhost` on nginx's certificate, reissued automatically; app hostnames admit user-clicked navigations. CLAUDE.md §3 amended |
 | The VM on the app | `home/dev.nix`, `scripts/github-token-service` | the VM's git over https and `gh` on the account-wide token from the broker; the key only signs |
 | Codespaces parity for tokens | launcher, `scripts/github-token-service`, `scripts/git-credential-codespace` | other repositories from `customizations.codespaces.repositories`, approved at `up`; one token per permission set; read-only where you cannot push; revoked on `rm`/`rebuild`/`gc`; `app` the default |
@@ -242,6 +243,12 @@ If you touch any of these, you can now test them properly rather than by proxy.
   firewall applies to IPv6 too, and containers publish no ports.
 
 ### Pending a real run
+
+- **GitLab over https** (2026-11-30): the helper's answers checked by hand
+  (token with `GITLAB_TOKEN`, nothing without it, other hosts untouched,
+  GitHub unchanged). Left: after `rebuild` and `codespace up`, a private
+  gitlab.com repository clones and pushes in a codespace with `GITLAB_TOKEN`
+  in its secrets.
 
 
 - **Forwarded ports on their own hostnames** — what is left: a dev server's
