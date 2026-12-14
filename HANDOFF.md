@@ -18,7 +18,7 @@ current. This file only covers what *changes* when the workbench moves.
 | Phases 1–3 | Done. Installed, booted, and in daily use on the VM |
 | Phase 4 (OVA in CI) | Not started. `.github/workflows/build-ova.yml` is a dispatch-only stub |
 | nixpkgs | `nixos-26.05` pinned at `fa1373130d` (2026-10-31: kernel 6.18.60, Docker 29.9.2); disko `cedd626e11`; home-manager `24f2190587`. Applied and rebooted into |
-| Sibling repo | `AnimMouse/dotfiles-codespaces` — container dotfiles, also current |
+| Sibling repo | `AnimMouse/dotfiles-codespaces` — **GitHub Codespaces only since 2026-12-15**, no longer this VM's `DOTFILES_REPOSITORY`; the launcher sets everything git needs, `init.defaultBranch` included |
 | GitHub credentials | [docs/GITHUB-APP.md](docs/GITHUB-APP.md): phases 1–3 **built and verified** — commit signing on the VM, a GitHub App token broker, and `GITHUB_AUTH=app` (no SSH credential in containers). Phase 4 (parity, §4.7) **built and checked on the VM**, two edges open; `app` is now the only mode — legacy removed. Phase 5 (the VM itself on the app) **built and checked** — the VM only signs with the key; making it signing-only on GitHub waits on Windows having its own. Token permissions match a real codespace's, default and maximum (§4.6) |
 | Editor access | By client certificate, through nginx — [docs/EDITOR-MTLS.md](docs/EDITOR-MTLS.md). In daily use; the remaining Firefox checks are its §5 |
 
@@ -401,7 +401,7 @@ typo and watching `SC2154` stop it.
 
 | Key | Default | |
 |---|---|---|
-| `DOTFILES_REPOSITORY` | — | a URL, cloned inside the container; or a git repo on the VM such as `/persist/dotfiles`, snapshotted per codespace and mounted at `/mnt/dotfiles` |
+| `DOTFILES_REPOSITORY` | — | your own preferences, if any — not `dotfiles-codespaces`. A URL, cloned inside the container; or a git repo on the VM such as `/persist/dotfiles`, snapshotted per codespace and mounted at `/mnt/dotfiles` |
 | `DOTFILES_INSTALL_COMMAND` | — | optional: the CLI already runs the first of `install.sh`, `install`, `bootstrap.sh`, `bootstrap`, `setup.sh`, `setup` at the repo's root |
 | `DEFAULT_IMAGE` | `mcr.microsoft.com/devcontainers/base:ubuntu26.04` | for `--config plain` |
 | `CONTAINER_GH_TOKEN` | `1` | set `GITHUB_TOKEN` in containers to the scoped token. `GH_TOKEN` is never set, so yours — exported, or in the codespace's secrets — outranks it |

@@ -207,9 +207,11 @@ agent's socket ever goes into a container.
 
 ## 4. Point the launcher at your dotfiles
 
-Optional. The same dotfiles repo you use in real Codespaces — plain bash, an
-`install.sh` at its root. Keep it on the VM, beside this one (private is fine:
-the VM clones with the app's token):
+Optional, and not needed for git: the launcher sets identity, signing,
+credentials and `init.defaultBranch` itself (see [Dotfiles](#dotfiles)). For
+shell and editor preferences only — plain bash, an `install.sh` at its root.
+Not `dotfiles-codespaces`, which is for GitHub Codespaces only. Keep it on the
+VM, beside this one (private is fine: the VM clones with the app's token):
 
 ```bash
 git clone https://github.com/you/dotfiles /persist/dotfiles
@@ -912,32 +914,25 @@ Two layers, deliberately separate.
 **VM layer** — `home/dev.nix`, via home-manager: git identity and signing, SSH
 config, `gh`, bash aliases, tmux, direnv. Applied by `nixos-rebuild switch`.
 
-**Container layer** — a separate repo of plain bash, the same mechanism real
-Codespaces uses, so one repo works in both places.
+**Container layer — none needed.** The launcher writes everything git needs
+into each container's *system* config on every `up`:
 
-**Nothing here depends on it.** The launcher writes the whole git story into the
-container's *system* config: identity, signing, `allowed_signers`, and the
-https→ssh rewrite. A codespace with no dotfiles at all still commits as you and
-still signs. The dotfiles set the same things at the global level, which is a
-harmless duplicate.
-
-| | Set by |
+| | Set by the launcher |
 |---|---|
-| name and email | launcher (and dotfiles) |
-| `gpg.format`, `user.signingkey`, `commit.gpgsign` | launcher (and dotfiles) |
-| `allowed_signers`, `url.insteadOf` | launcher (and dotfiles) |
-| `GIT_SSH_COMMAND`, `SSH_AUTH_SOCK`, `GITHUB_TOKEN` | launcher only |
-| shell, aliases, editor preferences | dotfiles only |
-| key material in **real Codespaces** (`$SSH_ANIMMOZ_KEY`) | dotfiles only |
+| name and email | `include.path` of `/mnt/git-ssh/identity` |
+| signing | `gpg.format ssh`, `user.signingkey`, `commit.gpgsign`, `tag.gpgsign`, `allowedSignersFile`, signed on the VM |
+| GitHub and GitLab over https | the credential helper, the `gh` shim, `GITHUB_TOKEN` |
+| `init.defaultBranch` | `main` (git 2.x still defaults to `master`) |
 
-So the dotfiles are now your *portable preferences* layer, not the thing that
-makes git work here. They still do the whole job in real Codespaces, where
-there is no launcher. It finds its signing key in
-this order:
+**`AnimMouse/dotfiles-codespaces` is for GitHub Codespaces only** (its README,
+2026-12-15): outside a Codespace its `install.sh` does nothing. Do not set it
+as `DOTFILES_REPOSITORY` here. Its old signing setup could write
+`commit.gpgsign = false` at the user level, which beats the system's `true`.
 
-1. `/mnt/git-ssh/id_ed25519` — this VM's mount; used in place
-2. `$SSH_ANIMMOZ_KEY` — a Codespaces secret
-3. neither — signing off, so commits still succeed
+**Your own dotfiles still work**, for shell, aliases and editor preferences —
+`DOTFILES_REPOSITORY`, as in setup step 4. They run after the launcher's
+system config exists and can override it at the user level, so keep git
+identity, signing and credentials out of them.
 
 **On the VM: `DOTFILES_REPOSITORY=/persist/dotfiles`.** A path to a git
 repository on the VM is snapshotted per codespace: at create, the launcher
@@ -954,15 +949,11 @@ every codespace can write there.
 Uncommitted edits are not in the snapshot; commit, then `codespace new` or
 `codespace rebuild`. A codespace keeps the snapshot it was created with.
 
-**Private dotfiles repos work** from a URL too. Worth knowing why that needed doing: the
-dotfiles clone runs *inside* the container and is the first thing to run there,
-before any credential exists. A private repo over https fails with `could not
-read Username`, and `devcontainer up` **still reports success** — so you get a
-container with no dotfiles and no error. `codespace up` fixes it by passing that
-clone the mounted key and an https→ssh rewrite.
-
-> Simpler alternative: dotfiles rarely contain secrets, and a public repo
-> sidesteps this entirely.
+**From a URL, only public repositories.** The dotfiles clone runs *inside* the
+container and is the first thing to run there, before any credential exists. A
+private repo over https fails with `could not read Username`, and `devcontainer
+up` **still reports success** — a container with no dotfiles and no error. A
+repository on the VM, above, needs no credential at all.
 
 Store dot-files **undotted with an `install.sh`**. A repo of dot-prefixed files
 with no install script gets auto-linked instead — but only where the base image

@@ -183,6 +183,23 @@ cmd_leftovers() {
       "mv /persist/codespace-secrets/* /persist/codespace/secrets/ (if any), then rmdir /persist/codespace-secrets"
   fi
 
+  # /persist/dotfiles held dotfiles-codespaces, which is GitHub Codespaces
+  # only since 2026-12-15. Still in use only if the launcher config names it.
+  if [ -e /persist/dotfiles ] \
+      && ! grep -qE '^[[:space:]]*(export[[:space:]]+)?DOTFILES_REPOSITORY=["'"'"']?/persist/dotfiles/?["'"'"']?[[:space:]]*$' /persist/codespace/config 2>/dev/null; then
+    hit "/persist/dotfiles — no longer the launcher's DOTFILES_REPOSITORY" \
+      "if it is the old dotfiles-codespaces clone: rm -rf /persist/dotfiles (its per-codespace snapshots go with codespace rm)"
+  elif [ -e /persist/dotfiles ] \
+      && git -C /persist/dotfiles remote get-url origin 2>/dev/null | grep -q 'dotfiles-codespaces'; then
+    hit "/persist/dotfiles is a clone of dotfiles-codespaces, which is for GitHub Codespaces only, and the launcher still uses it" \
+      "delete DOTFILES_REPOSITORY from /persist/codespace/config, then rm -rf /persist/dotfiles"
+  fi
+  if [ -f /persist/codespace/config ] \
+      && grep -qE '^[[:space:]]*(export[[:space:]]+)?DOTFILES_REPOSITORY=.*dotfiles-codespaces' /persist/codespace/config; then
+    hit "/persist/codespace/config sets DOTFILES_REPOSITORY to dotfiles-codespaces, which is for GitHub Codespaces only" \
+      "delete that line"
+  fi
+
   if [ -e /persist/secrets ]; then
     hit "/persist/secrets — a spare root-only directory from phase 1 that nothing ever used" \
       "sudo ls -A /persist/secrets; if that prints nothing: sudo rmdir /persist/secrets"

@@ -301,7 +301,7 @@ steps 2 and 7–8 here overlap with it — then:
 |---|---|---|
 | 2 | Your Windows key in `/persist/ssh/authorized_keys.dev` | survives reinstalls; the password does not |
 | 3 | Signing key, git identity, and the GitHub App: register, install, `github-app-login` | values only on `/persist` |
-| 4 | Your dotfiles in `/persist/dotfiles`, named in `/persist/codespace/config` | optional |
+| 4 | Your own dotfiles in `/persist/dotfiles`, named in `/persist/codespace/config` — preferences only; git needs none | optional |
 | 5 | The editor certificate, imported into a Firefox profile | made on first boot, in `/persist/tls` |
 
 Everything on `/persist` — those values, the certificates, the app's

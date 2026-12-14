@@ -176,8 +176,14 @@ launcher mounts into every container. One file, both layers, nothing personal
 committed to a public repo, and no way for the two to disagree about who
 authored a commit. `paths.nix` records the location and no values.
 
-**Container layer:** a *separate* GitHub repo of plain bash, using the same
-mechanism GitHub Codespaces uses. The launcher passes:
+**Container layer:** *none, on this VM* (amended 2026-12-15). The dotfiles repo,
+`AnimMouse/dotfiles-codespaces`, is now GitHub Codespaces only — its
+`install.sh` exits outside a Codespace — and is no longer set as
+`DOTFILES_REPOSITORY` here. Its signing setup could write `commit.gpgsign =
+false` at the user level, beating the system's `true`. Everything below that
+the dotfiles used to duplicate, `init.defaultBranch main` included, comes from
+the launcher. `DOTFILES_REPOSITORY` remains for a user's own preferences; the
+mechanism, for reference:
 
 ```bash
 devcontainer up \
@@ -195,10 +201,9 @@ the same repo works here, in real Codespaces, and in any random container.
 correctly — identity, signing, allowed_signers, the https→ssh rewrite — is
 written by the launcher into the container's *system* git config, because the
 launcher already knows which credential mode it chose and should not make
-something downstream re-derive it and risk disagreeing. The dotfiles repo sets
-the same things at the global level for the benefit of real Codespaces, where
-no launcher exists. A codespace started with no `DOTFILES_REPOSITORY` must still
-commit as you, and still sign.
+something downstream re-derive it and risk disagreeing. A codespace started
+with no `DOTFILES_REPOSITORY` must commit as you, sign, and start new repos on
+`main`.
 
 Do not commit dot-prefixed files at the repo root alongside an install script;
 some tooling auto-copies them without overwriting defaults, producing confusing

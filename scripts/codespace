@@ -1100,6 +1100,10 @@ cmd_up() {
     docker exec -u root "$cid" sh -c 'umask 022; git config --system --replace-all include.path /mnt/git-ssh/identity' 2>/dev/null \
       || note "note: could not set the git identity include (is git in the image?)"
   fi
+  # main, not git 2.x's master — the dotfiles used to set it, and are no
+  # longer applied here (CLAUDE.md §6). System level, so a user's own
+  # dotfiles can still choose otherwise.
+  docker exec -u root "$cid" sh -c 'umask 022; git config --system init.defaultBranch main' 2>/dev/null || true
 
   # git keeps a config file's mode when it rewrites it, so a system config
   # first written under docker exec's umask 0000 stays 0666 — world-writable —
