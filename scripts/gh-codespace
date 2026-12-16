@@ -4,8 +4,9 @@
 # gh reads its token once, when it starts, and a token is good for 8 hours — so
 # one left in the environment goes stale under a long-lived codespace. The
 # launcher links /usr/local/bin/gh to this, ahead of the
-# real gh on PATH; it asks the VM's token broker for a token scoped to this
-# codespace's repository, then runs the real gh with it (docs/GITHUB-APP.md).
+# real gh on PATH; it asks the VM's token broker for a token scoped to the
+# repository the command is about — see "Which repository" below — and runs
+# the real gh with it (docs/GITHUB-APP.md).
 #
 # As GITHUB_TOKEN, as real Codespaces sets it. GH_TOKEN outranks it in gh and
 # is yours: `export GH_TOKEN=<a PAT>` for more than the codespace's own
@@ -35,13 +36,65 @@ if [ -z "$real" ]; then
 fi
 
 sock=${CODESPACE_TOKEN_SOCK:-/mnt/github/token.sock}
+
+# owner/name from whatever names a GitHub repository — owner/name,
+# github.com/owner/name, an https or ssh URL — or nothing for another host.
+repo_of() {
+  r=$1
+  r=${r#https://}; r=${r#http://}; r=${r#ssh://}; r=${r#git@}
+  r=${r#github.com/}; r=${r#github.com:}
+  r=${r%/}; r=${r%.git}
+  case "$r" in
+    */*/*|*[!A-Za-z0-9_./-]*) return 0 ;;
+    ?*/?*) printf '%s\n' "$r" ;;
+  esac
+}
+
+# Which repository this run is about, found the way gh finds it: -R/--repo,
+# then $GH_REPO, then — for `gh api` — a repos/<owner>/<name> path, then the
+# current directory's origin. The broker holds one token per permission set,
+# and without a name it answers with the codespace's own repository's, so a
+# repository granted through customizations.codespaces.repositories was
+# refused ("Resource not accessible by integration") although git, which
+# names the repository, reached it.
+target=""
+prev=""
+for a in "$@"; do
+  case "$prev" in
+    -R|--repo) target=$(repo_of "$a"); break ;;
+  esac
+  case "$a" in
+    --repo=*) target=$(repo_of "${a#--repo=}"); break ;;
+    -R?*) target=$(repo_of "${a#-R}"); break ;;
+  esac
+  prev=$a
+done
+[ -n "$target" ] || [ -z "${GH_REPO:-}" ] || target=$(repo_of "$GH_REPO")
+if [ -z "$target" ] && [ "${1:-}" = api ]; then
+  for a in "$@"; do
+    case "$a" in
+      repos/*/*|/repos/*/*)
+        a=${a#/}; a=${a#repos/}
+        owner=${a%%/*}; rest=${a#*/}; name=${rest%%[/?]*}
+        target=$(repo_of "$owner/$name"); break ;;
+    esac
+  done
+fi
+[ -n "$target" ] || target=$(repo_of "$(git remote get-url origin 2>/dev/null || true)")
+
+ask() {
+  out=$(curl -sS --unix-socket "$sock" -w '\n%{http_code}' "http://vm/token$1" 2>&1)
+  code=$(printf '%s\n' "$out" | tail -n 1)
+  body=$(printf '%s\n' "$out" | sed '$d')
+  [ "$code" = 200 ] && [ -n "$body" ]
+}
+
 if [ -n "${GH_TOKEN:-}" ]; then
   : # your override; gh will use it and ignore GITHUB_TOKEN anyway
 elif [ -S "$sock" ]; then
-  out=$(curl -sS --unix-socket "$sock" -w '\n%{http_code}' http://vm/token 2>&1)
-  code=$(printf '%s\n' "$out" | tail -n 1)
-  body=$(printf '%s\n' "$out" | sed '$d')
-  if [ "$code" = 200 ] && [ -n "$body" ]; then
+  # A repository this codespace is not entitled to falls back to the default
+  # token, so gh reports GitHub's own error, as before.
+  if { [ -n "$target" ] && ask "?repo=$target"; } || ask ""; then
     GITHUB_TOKEN=$body
     export GITHUB_TOKEN
   else

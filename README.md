@@ -884,8 +884,11 @@ needs no credential at all.
   With no terminal to ask at — the retention sweep, a script — it is left out
   and `up` says so. Approvals are kept in `/persist/codespace/<name>/`.
 - One token per permission set, not one for everything: the credential helper
-  tells the broker which repository each push is for. `gh` and `GITHUB_TOKEN`
-  carry the codespace's own repository's token.
+  tells the broker which repository each push is for, and the `gh` shim which
+  repository each command is about — from `-R`/`--repo`, `$GH_REPO`, a
+  `gh api repos/<owner>/<name>` path, or the current directory's `origin`, as
+  gh itself decides. `GITHUB_TOKEN` in the environment carries the codespace's
+  own repository's token.
 
 **Signing on the VM.** Commits and tags are signed by a service on the VM
 (`modules/codespace-auth.nix`) with the same key, and only the signature comes
