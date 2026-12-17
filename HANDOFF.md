@@ -243,13 +243,16 @@ If you touch any of these, you can now test them properly rather than by proxy.
   NAT on `enp0s3` (the internet sees the Windows host's address), the NixOS
   firewall applies to IPv6 too, and containers publish no ports.
 
+- **`gh` on approved repositories** (2026-12-17): after `rebuild`, in a
+  codespace with other repositories approved through
+  `customizations.codespaces.repositories`, `gh` reaches them — where it had
+  answered "Resource not accessible by integration" while git worked. The
+  shim's choice of repository was checked first against a stand-in broker:
+  `-R` in each form, `$GH_REPO`, `gh api repos/…`, `origin`, another host, a
+  repository not entitled (falls back to the default token), none.
+
 ### Pending a real run
 
-- **`gh` on approved repositories** (2026-12-17): the shim's choice of
-  repository checked against a stand-in broker (`-R` in each form, `$GH_REPO`,
-  `gh api repos/…`, `origin`, another host, a repository not entitled, no
-  repository). Left: after `rebuild`, in a codespace with other repositories
-  approved, `gh pr list -R <one of them>` answers instead of 403.
 
 - **GitLab over https** (2026-11-30): the helper's answers checked by hand
   (token with `GITLAB_TOKEN`, nothing without it, other hosts untouched,
