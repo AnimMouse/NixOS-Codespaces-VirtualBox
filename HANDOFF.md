@@ -49,6 +49,7 @@ row where something was learnt the hard way.
 | IPv6 in containers | `modules/docker.nix` | a ULA /64 on Docker's default bridge, NATed to the VM's IPv6 (VirtualBox 7.1.6+ NAT gives the VM IPv6 by default). Compose networks stay IPv4-only unless their file enables IPv6 |
 | `gh` on approved repositories | `scripts/gh-codespace` | the shim names the repository to the broker, found as gh finds it, so `gh` reaches every repository approved through `customizations.codespaces.repositories`, not only the codespace's own. Before, those answered "Resource not accessible by integration" while git worked |
 | Recovery from a revoked authorisation | `scripts/github-app-login`, `paths.nix` | `github-app-login` also drops the broker's cached tokens, so after one leaked token took the whole app authorisation down (CLAUDE.md §8), re-authorising is the only step |
+| `rm --repo` takes the volumes too, after asking | launcher | as Portable-Codespaces: one flag for everything a rebuild cannot bring back — checkout and volumes — listed with a `[y/N]` before anything is touched (no terminal: nothing deleted). `--volume` is gone. A plain `rm` keeps both and records the volumes in `/persist/codespace/.removed-volumes/`, so `--repo` works later too |
 | GitLab over https | `scripts/git-credential-codespace`, launcher | the codespace's credential helper also answers for `https://gitlab.com`, with `GITLAB_TOKEN` from its secrets; nothing without it. gitlab.com only — no self-hosted host yet |
 | Forwarded ports on their own hostnames | launcher, `modules/{code-server,editor-proxy}.nix`, `scripts/editor-tls` | `https://<port>.app.localhost:<editor port>/` via code-server's `--proxy-domain`, as Codespaces' `<name>-<port>.app.github.dev`: apps get their own root and their own origin. `*.app.localhost` on nginx's certificate, reissued automatically; app hostnames admit user-clicked navigations. CLAUDE.md §3 amended |
 | The VM on the app | `home/dev.nix`, `scripts/github-token-service` | the VM's git over https and `gh` on the account-wide token from the broker; the key only signs |
@@ -449,7 +450,7 @@ codespace new <name>            # the same, on an empty workspace
 codespace shell <name>          # a terminal inside it, in a tmux on the VM
 codespace rebuild <name>        # recreate the container, keep the port
 codespace down <name>           # stop it
-codespace rm <name> [opts]      # --repo drops the checkout (also later), --volume its volumes (not later)
+codespace rm <name> [--repo]    # --repo: checkout and volumes too, after asking (also later)
 codespace list                  # + IDLE, the clock gc is counting
 codespace list --size           # disk per codespace, and what is shared
 codespace logs <name>
@@ -499,7 +500,7 @@ CI-built image that fails is worse than no image, which is why §9 puts this las
   uses `${devcontainerId}` so copying the file cannot collide; the Nix store
   volume keeps a fixed name on purpose, because sharing that closure is the
   point — and it is a cache, so deleting it costs time, not data.
-  `codespace rm <name> --volume` offers every volume the container had and
+  `codespace rm <name> --repo` deletes every volume the container had and
   reports each outcome — docker refuses to remove one another container still
   references, which is the check worth trusting. Bind mounts are never
   candidates: `docker volume rm` addresses the volume namespace, not paths.

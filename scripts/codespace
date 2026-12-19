@@ -5,7 +5,7 @@
 #   codespace rebuild <name>       recreate the container, keeping the port
 #   codespace shell <name>         a terminal inside it, in a tmux on the VM
 #   codespace down <name>          stop it (the CLI has no `down` of its own)
-#   codespace rm <name> [opts]     delete it; --repo drops the checkout, --volume its volumes
+#   codespace rm <name> [--repo]   delete it; --repo also deletes its checkout and volumes, after asking
 #   codespace list [--size]        what exists, on which port; --size: disk used by each
 #   codespace logs <name>          editor log, for when the URL does not answer
 #   codespace gc [--dry-run]       drop containers idle past RETENTION_DAYS
@@ -36,6 +36,11 @@ RESERVED="config secrets all code-server $REFS_NAME"
 # `rm <name> --repo` deletes that checkout rather than guessing one from the
 # name. Dot-named so the `$STATE/*/` loops never mistake it for a codespace.
 REMOVED=$STATE/.removed
+# The volumes a plain `rm` left, one name per line, per codespace: once the
+# container is gone nothing else records which were its, and a later
+# `rm <name> --repo` deletes them with the checkout. A directory of its own,
+# not a file beside $REMOVED/<name>, so no codespace name can collide with it.
+REMOVED_VOLUMES=$STATE/.removed-volumes
 # code-server, unpacked once per version on the VM and mounted into every
 # container — see ensure_code_server. Made immutable, because the mount cannot
 # be read-only and a container must not be able to change another's editor.
@@ -107,7 +112,7 @@ usage:
       which devcontainer.json to use. Sticks to the codespace once given
   codespace shell <name>         a terminal inside it, in a tmux on the VM
   codespace down <name>          stop it, keeping the container
-  codespace rm <name> [opts]     delete it; --repo drops the checkout, --volume its volumes
+  codespace rm <name> [--repo]   delete it; --repo also deletes its checkout and volumes, after asking
   codespace list [--size]        what exists, on which port; --size: disk used by each
   codespace logs <name>          editor log, for when the URL does not answer
   codespace gc [--dry-run]       drop containers idle past RETENTION_DAYS
@@ -678,7 +683,7 @@ cmd_up() {
   echo "$port" > "$STATE/$name/port"
   echo "$ws" > "$STATE/$name/workspace"
   # Alive again, so a note left by an earlier `rm` no longer describes it.
-  rm -f "$REMOVED/$name"
+  rm -f "$REMOVED/$name" "$REMOVED_VOLUMES/$name"
 
   # Read before anything that might consult DEFAULT_IMAGE or DOTFILES_*.
   load_config
@@ -1592,16 +1597,14 @@ cmd_shell() {
 
 cmd_rm() {
   [ $# -ge 1 ] || usage
-  local name cid keep_repo=1 drop_volumes=0
+  local name cid keep_repo=1
   name=$(slugify "$1"); shift
 
-  # A loop rather than a test on $2: the flags combine, and the old positional
-  # check silently ignored anything after the first one.
   while [ $# -gt 0 ]; do
     case "$1" in
       --repo) keep_repo=0; shift ;;
-      --volume | --volumes) drop_volumes=1; shift ;;
-      *) die "unknown option '$1' for rm (try --repo, --volume)" ;;
+      --volume | --volumes) die "--volume is gone: 'codespace rm $name --repo' deletes the checkout and the volumes together, after asking" ;;
+      *) die "unknown option '$1' for rm (try --repo)" ;;
     esac
   done
 
@@ -1616,33 +1619,63 @@ cmd_rm() {
   elif [ -f "$REMOVED/$name" ]; then ws=$(cat "$REMOVED/$name")
   elif [ -d "$REPOS/$name" ]; then ws="$REPOS/$name"; fi
 
-  # Refused here, before anything is touched. remove_checkout checks again at
-  # the end, but by then the container and its state would already be gone,
-  # leaving a half-done rm behind an error that reads as though nothing
-  # happened. `codespace rm dev-vm --repo` would have done that to the flake's
-  # own codespace, whose checkout is /persist/dev-vm.
+  # Refused here, before anything is touched. `codespace rm dev-vm --repo`
+  # would otherwise reach for /persist/dev-vm, the flake's own checkout.
   if [ "$keep_repo" = 0 ] && [ -n "$ws" ] && [ -e "$ws" ] && ! under_repos "$ws"; then
     die "not removing $name: --repo only deletes checkouts directly under $REPOS, and this one is $(realpath -e "$ws"). Nothing was changed. Drop --repo to remove just the codespace."
   fi
 
-  warn_ephemeral "$name"
-
   cid=$(container_any "$name")
 
-  # Read while the container still exists: its mount list is the only record of
-  # which volumes were its own, and `docker rm` takes it with it.
+  # The codespace's volumes: from the container's mount list while it exists
+  # — the only honest record of which were its, and `docker rm` takes it
+  # along — else from the note a plain `rm` left. Every attached volume, not
+  # just those named after this codespace: that includes deliberately shared
+  # ones, such as dev-vm-nix-store, so each outcome is reported by name, and
+  # one another container still uses survives on docker's own refusal.
   local -a vols=()
   local v
-  if [ "$drop_volumes" = 1 ]; then
-    if [ -n "$cid" ]; then
-      while IFS= read -r v; do
-        [ -n "$v" ] && vols+=("$v")
-      done < <(docker inspect "$cid" \
-        | jq -r '.[0].Mounts[]? | select(.Type == "volume") | .Name' 2>/dev/null || true)
-    else
-      note "no container for $name — nothing left to say which volumes were its"
-    fi
+  if [ -n "$cid" ]; then
+    while IFS= read -r v; do
+      [ -n "$v" ] && vols+=("$v")
+    done < <(docker inspect "$cid" \
+      | jq -r '.[0].Mounts[]? | select(.Type == "volume") | .Name' 2>/dev/null || true)
+  elif [ -f "$REMOVED_VOLUMES/$name" ]; then
+    while IFS= read -r v; do
+      [ -n "$v" ] && vols+=("$v")
+    done < "$REMOVED_VOLUMES/$name"
   fi
+
+  # --repo destroys what no rebuild brings back — the checkout, which may hold
+  # unpushed work, and the volumes: /workspaces/.persist, Claude Code's
+  # state, docker-in-docker's images. Asked before anything is touched, so N
+  # leaves everything as it was. With no terminal to ask at, the answer is no.
+  if [ "$keep_repo" = 0 ]; then
+    local have_ws=0 reply=""
+    [ -n "$ws" ] && [ -e "$ws" ] && have_ws=1
+    if [ "$have_ws" = 0 ] && [ ${#vols[@]} -eq 0 ] && [ -z "$cid" ] && [ ! -d "$STATE/$name" ]; then
+      die "no codespace, checkout or volumes named $name"
+    fi
+    echo "codespace rm $name --repo will permanently delete:"
+    [ -n "$cid" ] && echo "  the container"
+    if [ "$have_ws" = 1 ]; then
+      echo "  the checkout $(realpath -e "$ws") — anything not pushed is lost"
+      git -C "$ws" status --porcelain 2>/dev/null | head -n 1 | grep -q . \
+        && echo "    (it has uncommitted changes)"
+    fi
+    for v in ${vols[@]+"${vols[@]}"}; do echo "  volume $v"; done
+    if [ -t 0 ]; then
+      read -r -p "Delete them? [y/N] " reply || reply=""
+    else
+      note "no terminal to ask at, so nothing deleted"
+    fi
+    case "$reply" in
+      y|Y|yes|YES) ;;
+      *) echo "Nothing was changed."; return 0 ;;
+    esac
+  fi
+
+  warn_ephemeral "$name"
 
   if [ -n "$cid" ]; then
     note "removing container for $name"
@@ -1650,43 +1683,40 @@ cmd_rm() {
   fi
   drop_entitlements "$name"
 
-  # Only after the container is gone: docker refuses to remove a volume any
-  # container still references, stopped ones included.
-  #
-  # Every attached volume is offered, not just the ones named after this
-  # codespace, because the mount list is the only honest answer to "which were
-  # its". That includes deliberately shared ones — dev-vm-nix-store holds the
-  # nixpkgs closure and is expensive to refill — so each outcome is reported by
-  # name. A volume another codespace is still using survives on docker's own
-  # refusal, which is the check worth trusting here.
-  for v in ${vols[@]+"${vols[@]}"}; do
-    if docker volume rm "$v" >/dev/null 2>&1; then
-      note "removed volume $v"
-    else
-      note "kept volume $v — another container still references it"
-    fi
-  done
-
   # Drops the port reservation, any generated devcontainer.json and the
-  # codespace's own secrets, so the next `up` starts clean — as removing the
-  # state directory did while the secrets lived in it. The checkout is left
-  # alone unless asked: it is the one thing here that might hold work that is
-  # not pushed yet.
+  # codespace's own secrets, so the next `up` starts clean.
   rm -rf "${STATE:?}/$name"
   rm -f "${SECRETS_DIR:?}/$name"
 
   if [ "$keep_repo" = 0 ]; then
     remove_checkout "$name" "$ws"
-  elif [ -n "$ws" ]; then
-    mkdir -p "$REMOVED"
-    printf '%s\n' "$ws" > "$REMOVED/$name"
-    if [ -d "$ws" ]; then
-      echo "  the checkout is still at $ws"
-      if under_repos "$ws"; then
-        echo "  'codespace rm $name --repo' deletes that too"
-      else
-        echo "  it is not directly under $REPOS once symlinks are followed, so --repo will not delete it"
+    # Only after the container is gone: docker refuses to remove a volume
+    # any container still references, stopped ones included.
+    for v in ${vols[@]+"${vols[@]}"}; do
+      if docker volume rm "$v" >/dev/null 2>&1; then
+        note "removed volume $v"
+      elif docker volume inspect "$v" >/dev/null 2>&1; then
+        note "kept volume $v — another container still references it"
       fi
+    done
+    rm -f "$REMOVED_VOLUMES/$name"
+    return 0
+  fi
+
+  # Kept: the checkout and the volumes. A codespace of the same name finds its
+  # volumes again — they are named from its id label — so `rm` then `up` keeps
+  # .persist and Claude Code's state. Both are noted for a later --repo.
+  [ -n "$ws" ] && { mkdir -p "$REMOVED"; printf '%s\n' "$ws" > "$REMOVED/$name"; }
+  if [ ${#vols[@]} -gt 0 ]; then
+    mkdir -p "$REMOVED_VOLUMES"
+    printf '%s\n' "${vols[@]}" > "$REMOVED_VOLUMES/$name"
+  fi
+  if [ -n "$ws" ] && [ -d "$ws" ] || [ ${#vols[@]} -gt 0 ]; then
+    echo "  kept the checkout${ws:+ at $ws}${vols[0]:+ and ${#vols[@]} volume(s)}"
+    if [ -z "$ws" ] || [ ! -e "$ws" ] || under_repos "$ws"; then
+      echo "  'codespace rm $name --repo' deletes them, after asking"
+    else
+      echo "  the checkout is not directly under $REPOS once symlinks are followed, so --repo will not delete it"
     fi
   fi
 }
@@ -1857,7 +1887,7 @@ list_sizes() {
           | ["shared volume", .UsageData.Size, "\(.Name), in \(.UsageData.RefCount) containers"] ]
       + (if ($u | length) > 0 then
           [["unattached", ([$u[].UsageData.Size | select(. >= 0)] | add // 0),
-            "\($u | length) volume(s) no container uses — codespace rm --volume, or docker volume rm"]]
+            "\($u | length) volume(s) no container uses — codespace rm <name> --repo, or docker volume rm"]]
          else [] end)
       + [["images", ((.ImageUsage.TotalSize // 0) - $charged), "shared layers, and images not charged above"]]
       + [["build cache", (.BuildCacheUsage.TotalSize // 0), "docker builder prune"]]

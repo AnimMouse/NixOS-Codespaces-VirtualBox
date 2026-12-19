@@ -315,7 +315,7 @@ in the profile holding the certificate (setup step 5).
 | `codespace rebuild <name>` | Recreate the container from scratch, same port |
 | `codespace down <name>` | Stop it. Fast to restart, keeps installed packages |
 | `codespace rm <name>` | Delete the container and its port. **Keeps the checkout** |
-| `codespace rm <name> --repo` | …and delete its checkout too — also works later, on a codespace already removed without it |
+| `codespace rm <name> --repo` | …and its checkout and volumes too, after listing them and asking — also works later, on a codespace already removed without it |
 | `codespace list` | Name, port, state, URL |
 | `codespace list --size` | Disk used by each: container, image, volumes, checkout |
 | `codespace logs <name>` | Editor log, when the URL will not load |
@@ -323,12 +323,18 @@ in the profile holding the certificate (setup step 5).
 `down` versus `rm`: `down` is closing the lid, `rm` is throwing the machine
 away. Both leave your code alone.
 
-`--repo` deletes the checkout the codespace actually used — remembered after a
-plain `rm`, so it can be added afterwards — and only when that checkout sits
-directly under `/persist/repos`. One started from a path elsewhere is refused
-and left for you to delete. `--volume` cannot be added afterwards: the
-container's mount list is the only record of which volumes were its, and the
-first `rm` removed it. Find those with `docker volume ls -f dangling=true`.
+A plain `rm` keeps the checkout **and the volumes** — `/workspaces/.persist`,
+Claude Code's state, docker-in-docker's images. Volumes are named from the
+codespace's name, so `codespace up` of the same name gets them back: `rm`
+then `up` is a fresh container with your data intact.
+
+`--repo` deletes all of it: the checkout the codespace actually used and every
+volume its container had. It lists them, says if the checkout has uncommitted
+changes, and asks `[y/N]` before touching anything; with no terminal to ask
+at, nothing is deleted. It works after a plain `rm` too — the checkout's path
+and the volumes' names are remembered in `/persist/codespace/.removed*` — and
+only on a checkout directly under `/persist/repos`. A volume another
+codespace still uses, such as a shared cache, is kept and said so.
 
 **A blank codespace** — for scratch work, trying a language, or anything with no
 repo yet — is `codespace new <name>`. It creates an empty `/persist/repos/<name>`
@@ -666,7 +672,7 @@ The usual suspects:
 |---|---|---|
 | `/persist/docker` | images, containers, volumes, build cache | partly — the weekly prune skips tagged images, so every rebuild's image stays |
 | `/persist/docker/volumes/dev-vm-nix-store` | the Nix store *inside* this repo's codespace | **never** — not the VM's store |
-| `/persist/docker/volumes/dind-var-lib-docker-*` | each docker-in-docker codespace's own images | only by `codespace rm --volume` |
+| `/persist/docker/volumes/dind-var-lib-docker-*` | each docker-in-docker codespace's own images | only by `codespace rm <name> --repo` |
 | `/persist/codespace/code-server` | code-server, unpacked once per version and shared by every codespace (~680 MB each) | by `codespace gc` — versions no codespace uses, keeping the newest |
 | `/persist/codespace/cache` | the old per-container tarball cache — nothing uses it any more | delete it: `rm -rf /persist/codespace/cache` |
 | `/persist/repos`, `/persist/refs` | your checkouts | never |
@@ -676,7 +682,7 @@ The usual suspects:
 ```bash
 codespace list                   # what exists and how long it has been idle
 codespace gc --dry-run           # what the 30-day retention would remove
-codespace rm <name> --volume     # a codespace you are done with, and its volumes
+codespace rm <name> --repo       # a codespace you are done with: checkout and volumes, after asking
 
 docker builder prune             # build cache — always safe
 docker image prune -a            # images no container uses, stopped codespaces included
@@ -694,7 +700,7 @@ plain `rm` is refused; `gc` lifts that for what it removes.
 Avoid `docker volume prune -a`. Docker 29 prunes only anonymous volumes unless
 given `-a`, and with it removes every named volume not attached to a container —
 including the shared `dev-vm-nix-store` if that codespace happens not to exist
-at the time. `codespace rm --volume` is the targeted form.
+at the time. `codespace rm <name> --repo` is the targeted form.
 
 ### Growing `persist.vdi`
 

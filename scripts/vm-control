@@ -259,7 +259,7 @@ cmd_leftovers() {
       "user-data extensions" \
       "pw env"
     unlisted /persist/codespace \
-      "config secrets code-server .removed .code-server-staging .code-server.lock" \
+      "config secrets code-server .removed .removed-volumes .code-server-staging .code-server.lock" \
       "cache" \
       codespaces
   )
