@@ -10,12 +10,19 @@
 # Run it again only if the refresh token lapses — unused for 6 months, or
 # revoked — and the broker will say so by name.
 #
+# A revoked authorisation takes every token made from it along: the account
+# token and every codespace's scoped ones. The broker caches those until near
+# expiry and cannot tell they are dead, so after a new login it would keep
+# handing them out for up to 8 hours. This clears that cache, so the next
+# request anywhere mints fresh ones. Entitlements are kept.
+#
 # No token ever goes on a command line, where `ps` would show it: requests
 # carrying one read their curl config from stdin.
 #
 # Built by modules/tools.nix with pkgs.writeShellApplication.
 
 DIR=@GITHUB_APP_DIR@
+STATE=@AUTH_STATE_DIR@
 
 die() { echo "github-app-login: $*" >&2; exit 1; }
 
@@ -90,6 +97,16 @@ mv "$tmp" "$DIR/refresh_token"
 
 refresh_days=$(( $(jq -r '.refresh_token_expires_in // 0' <<<"$tok") / 86400 ))
 
+# Tokens cached from the old authorisation, which may have been revoked with
+# it: the account token (account.json) and one file per codespace container.
+# Only the top level — entitlements/ says what each codespace may have, not
+# a token, and stays. Not fatal: with no broker running there is nothing.
+cleared=0
+for f in "$STATE"/*.json; do
+  [ -e "$f" ] || continue
+  rm -f "$f" && cleared=$((cleared + 1))
+done
+
 # Check the token is what it should be: you, and an app installed somewhere.
 api() {
   curl -fsS --config - "https://api.github.com$1" <<EOF
@@ -104,6 +121,7 @@ installs=$(api /user/installations | jq -r '.total_count // 0') || installs=0
 echo
 echo "  Authorised as ${login:-?}."
 echo "  Refresh token saved to $DIR/refresh_token (valid ${refresh_days} days unused)."
+[ "$cleared" = 0 ] || echo "  Dropped $cleared cached token file(s) from the broker; the VM and every codespace get fresh ones on their next request."
 if [ "$installs" = 0 ]; then
   echo
   echo "  But the app is not installed on any account yet: open the app's settings"

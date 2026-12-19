@@ -48,6 +48,7 @@ row where something was learnt the hard way.
 | `/persist/secrets` dropped | `modules/persist.nix` | a spare root-only directory from phase 1 that nothing used |
 | IPv6 in containers | `modules/docker.nix` | a ULA /64 on Docker's default bridge, NATed to the VM's IPv6 (VirtualBox 7.1.6+ NAT gives the VM IPv6 by default). Compose networks stay IPv4-only unless their file enables IPv6 |
 | `gh` on approved repositories | `scripts/gh-codespace` | the shim names the repository to the broker, found as gh finds it, so `gh` reaches every repository approved through `customizations.codespaces.repositories`, not only the codespace's own. Before, those answered "Resource not accessible by integration" while git worked |
+| Recovery from a revoked authorisation | `scripts/github-app-login`, `paths.nix` | `github-app-login` also drops the broker's cached tokens, so after one leaked token took the whole app authorisation down (CLAUDE.md §8), re-authorising is the only step |
 | GitLab over https | `scripts/git-credential-codespace`, launcher | the codespace's credential helper also answers for `https://gitlab.com`, with `GITLAB_TOKEN` from its secrets; nothing without it. gitlab.com only — no self-hosted host yet |
 | Forwarded ports on their own hostnames | launcher, `modules/{code-server,editor-proxy}.nix`, `scripts/editor-tls` | `https://<port>.app.localhost:<editor port>/` via code-server's `--proxy-domain`, as Codespaces' `<name>-<port>.app.github.dev`: apps get their own root and their own origin. `*.app.localhost` on nginx's certificate, reissued automatically; app hostnames admit user-clicked navigations. CLAUDE.md §3 amended |
 | The VM on the app | `home/dev.nix`, `scripts/github-token-service` | the VM's git over https and `gh` on the account-wide token from the broker; the key only signs |
@@ -69,6 +70,12 @@ row where something was learnt the hard way.
   scoped token is really dead (the broker now logs 204 apart from 404), and
   read-only planning against an organisation repository you can only read.
   docs/GITHUB-APP.md §4.7.
+- **Deferred: `codespace revoke <name>`** — revoke one codespace's tokens at
+  GitHub and drop them from the broker's cache, without a rebuild. The broker
+  already takes `POST /revoke?container=` from the VM (what `codespace rm`
+  uses), so it is a few lines in the launcher, no new socket. Wanted because a
+  leaked scoped token sent to GitHub's `/credentials/revoke` instead took the
+  whole authorisation down (CLAUDE.md §8, docs/GITHUB-APP.md §5).
 - **The key's last authentication role** (GitHub App phase 5): Git Bash on the
   Windows host logs in with the same key, so it is still an authentication key
   on GitHub. Give Windows its own key, then delete this one from GitHub's
@@ -252,6 +259,10 @@ If you touch any of these, you can now test them properly rather than by proxy.
   repository not entitled (falls back to the default token), none.
 
 ### Pending a real run
+
+- **`github-app-login` clears the broker's cache** (2026-12-20): built, not
+  run. The next time it is needed, it should print "Dropped N cached token
+  file(s)", and git and `gh` should work in every codespace at once.
 
 
 - **GitLab over https** (2026-11-30): the helper's answers checked by hand

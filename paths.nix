@@ -24,6 +24,10 @@
   # token broker here too.
   authDir = "/run/codespace-auth";
 
+  # The token broker's state: cached tokens and per-container entitlements.
+  # github-app-login clears the cached tokens after a new authorisation.
+  authStateDir = "/run/codespace-auth-state";
+
   # This repo's working copy, and the flake output built from it.
   flakeDir = "/persist/dev-vm";
   flakeAttr = "dev";

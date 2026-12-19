@@ -17,7 +17,7 @@ let
   # and nothing scoped outlives the machine being up; the launcher rewrites an
   # entitlement on every `up`, which is what starts a container anyway.
   # dev-only, and never mounted into a container.
-  stateDir = "/run/codespace-auth-state";
+  stateDir = p.authStateDir;
 
   github-token-service = pkgs.writers.writePython3Bin "github-token-service"
     { flakeIgnore = [ "E501" ]; }

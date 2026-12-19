@@ -8,8 +8,8 @@ let
   # build time keeps paths.nix the single source of truth.
   substituted = name: text:
     builtins.replaceStrings
-      [ "@FLAKE_DIR@" "@FLAKE_ATTR@" "@KEY_FILE@" "@GITHUB_APP_DIR@" ]
-      [ p.flakeDir p.flakeAttr p.keyFile p.githubAppDir ]
+      [ "@FLAKE_DIR@" "@FLAKE_ATTR@" "@KEY_FILE@" "@GITHUB_APP_DIR@" "@AUTH_STATE_DIR@" ]
+      [ p.flakeDir p.flakeAttr p.keyFile p.githubAppDir p.authStateDir ]
       text;
 
   rebuild = pkgs.writeShellApplication {

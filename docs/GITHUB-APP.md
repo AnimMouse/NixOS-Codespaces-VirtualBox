@@ -550,6 +550,20 @@ and `administration` on its own:
 
 ## 5. Consequences to accept or solve
 
+- **Any one token can cut every codespace off** (found 2026-12-17). Every
+  token here — the VM's account token, its refresh token, every codespace's
+  scoped token — comes from one authorisation of the app, and a scoped token
+  is minted from the account one (`/token/scoped`). GitHub's leaked-secret
+  endpoint, `POST /credentials/revoke`, revoked that whole authorisation when
+  an agent in one codespace reported its own leaked scoped token: the VM and
+  every codespace lost GitHub until `github-app-login`. The broker's own
+  single-token revocation (`DELETE /applications/{client_id}/token`, used on
+  `rm`, `rebuild` and `gc`) never did. Not preventable — the app authorises
+  one user once — but it grants nothing: a scoped token still reaches only its
+  repositories. Recovery is one step, `github-app-login`, which also drops the
+  broker's cached tokens. A `codespace revoke <name>` for a single leaked
+  token is deferred (HANDOFF.md).
+
 - **The dotfiles turn signing off** unless changed. `git-signing-setup` in
   `dotfiles-codespaces` looks for an agent or a key file; with neither it takes
   its "no key found" branch and writes `gpgsign = false` to
